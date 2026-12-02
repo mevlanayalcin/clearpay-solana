@@ -1,0 +1,16 @@
+{
+  "name": "ClearPay Solana",
+  "short_name": "ClearPay",
+  "description": "Pay and split bills in your local currency on Solana with plain-English safety checks.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F8FAFC",
+  "theme_color": "#059669",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

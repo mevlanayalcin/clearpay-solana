@@ -13,6 +13,8 @@ export const metadata: Metadata = {
   title: "ClearPay Solana — Pay & Request Money in Plain Local Currency",
   description:
     "Everyday Solana payments with zero crypto jargon: price in your local currency, pay with any coin you hold, and check token safety in plain English.",
+  manifest: "/manifest.json",
+  icons: { icon: "/icon.svg" },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

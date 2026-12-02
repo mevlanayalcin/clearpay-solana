@@ -91,3 +91,40 @@ describe("ClearPay Solana consumer pricing & safety", () => {
     expect(danger.checks.filter((c) => c.status === "FAIL").length).toBeGreaterThanOrEqual(4);
   });
 });
+
+import { computeBillSplit, I18N_COPY } from "../src/lib/clearpay/split";
+
+describe("ClearPay Group Bill Splitter & Global Multi-Language UI", () => {
+  it("splits local currency bill with tip accurately into USDC and SOL per person", () => {
+    const res = computeBillSplit({
+      subtotalLocal: 100,
+      tipPct: 10,
+      names: ["Alex", "Maya", "Sam", "Deniz"],
+      usdcPerLocal: 0.92,
+      solPerLocal: 69,
+    });
+    expect(res.totalWithTipLocal).toBe(110);
+    expect(res.perPersonLocal).toBe(27.5);
+    expect(res.participants).toHaveLength(4);
+    expect(res.perPersonUsdc).toBeCloseTo(29.89, 1);
+  });
+
+  it("provides localized consumer copy across EN, ES, TR, and PT", () => {
+    expect(Object.keys(I18N_COPY)).toEqual(["en", "es", "tr", "pt"]);
+    expect(I18N_COPY.tr.tabSplit).toContain("Hesap");
+  });
+});
+
+describe("ClearPay Bill Split edge-case guards", () => {
+  it("pads <2 participants cleanly so count and participants.length always match", () => {
+    const res = computeBillSplit({
+      subtotalLocal: 60,
+      tipPct: 0,
+      names: ["OnlyOne"],
+      usdcPerLocal: 1,
+      solPerLocal: 72,
+    });
+    expect(res.participants).toHaveLength(2);
+    expect(res.perPersonLocal).toBe(30);
+  });
+});

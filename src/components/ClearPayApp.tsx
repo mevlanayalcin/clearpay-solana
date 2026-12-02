@@ -19,6 +19,9 @@ import {
   ShieldCheck,
   Sparkles,
   Wallet,
+  Download,
+  Globe,
+  Users,
   XCircle,
 } from "lucide-react";
 import {
@@ -28,8 +31,9 @@ import {
 } from "@/lib/clearpay/catalog";
 import type { PaymentQuote } from "@/lib/clearpay/pricing";
 import type { TokenSafetyReport } from "@/lib/clearpay/safety";
+import { computeBillSplit, FALLBACK_FX_PER_USD, I18N_COPY, type LangCode } from "@/lib/clearpay/split";
 
-type TabId = "pay" | "request" | "safety";
+type TabId = "pay" | "split" | "request" | "safety";
 
 interface MainnetVerifyResult {
   verified: boolean;
@@ -72,6 +76,15 @@ export function ClearPayApp({
 }) {
   const { publicKey } = useWallet();
   const [tab, setTab] = useState<TabId>("pay");
+  const [lang, setLang] = useState<LangCode>("en");
+  const tCopy = I18N_COPY[lang];
+
+  // Bill split state
+  const [splitTotal, setSplitTotal] = useState("120");
+  const [splitTip, setSplitTip] = useState(10);
+  const [splitMemo, setSplitMemo] = useState("Lisbon Group Dinner");
+  const [splitNames, setSplitNames] = useState<string[]>(["Alex", "Maya", "Sam", "Deniz"]);
+  const [ratesCache, setRatesCache] = useState<Record<string, Record<string, number>>>({});
 
   // Payment / Request state
   const [currency, setCurrency] = useState(initialParams?.currency || "eur");
@@ -160,6 +173,11 @@ export function ClearPayApp({
   useEffect(() => {
     void refreshQuote();
     void runSafetyCheck("BONK");
+    void fetch("/api/rates", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.prices) setRatesCache(j.prices as Record<string, Record<string, number>>);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -190,7 +208,8 @@ export function ClearPayApp({
     if (!quote) return;
     setVerifying(true);
     try {
-      const solEst = quote.payToken.symbol === "SOL" ? quote.payTokenAmount : Math.max(0.01, quote.usdEquivalent / 75);
+      const liveSolUsd = ratesCache["solana"]?.usd || 72;
+      const solEst = quote.payToken.symbol === "SOL" ? quote.payTokenAmount : Math.max(0.01, quote.usdEquivalent / liveSolUsd);
       const res = await fetch("/api/verify-tx", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -260,6 +279,88 @@ export function ClearPayApp({
     return `${originUrl}/api/actions/pay?${q.toString()}`;
   }, [originUrl, recipient, currency, amountInput, shopLabel, memo]);
 
+  const splitResult = useMemo(() => {
+    const fxFallback = FALLBACK_FX_PER_USD[currency] || 1;
+    const usdcPerLocal = ratesCache["usd-coin"]?.[currency] || fxFallback;
+    const solPerLocal = ratesCache["solana"]?.[currency] || (ratesCache["solana"]?.usd || 72) * fxFallback;
+    const rawSub = Number(splitTotal);
+    return computeBillSplit({
+      subtotalLocal: Number.isFinite(rawSub) && rawSub > 0 ? rawSub : 0.5,
+      tipPct: splitTip,
+      names: splitNames,
+      usdcPerLocal,
+      solPerLocal,
+    });
+  }, [ratesCache, currency, splitTotal, splitTip, splitNames]);
+
+  function downloadReceiptPng() {
+    if (!quote || !verifyResult) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = 840;
+    canvas.height = 900;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = "#F8FAFC";
+    ctx.fillRect(0, 0, 840, 900);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(48, 48, 744, 804);
+    ctx.strokeStyle = "#E2E8F0";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(48, 48, 744, 804);
+    ctx.fillStyle = "#059669";
+    ctx.fillRect(48, 48, 744, 14);
+
+    ctx.fillStyle = "#059669";
+    ctx.font = "bold 20px sans-serif";
+    ctx.fillText("CLEARPAY SOLANA · DIGITAL RECEIPT", 92, 118);
+
+    ctx.fillStyle = "#0F172A";
+    ctx.font = "bold 56px sans-serif";
+    ctx.fillText(formatFiat(quote.localAmount, quote.localCurrency), 92, 198);
+
+    ctx.fillStyle = "#475569";
+    ctx.font = "22px sans-serif";
+    ctx.fillText(`${shopLabel} — ${memo}`.slice(0, 56), 92, 240, 656);
+
+    const rows: Array<[string, string]> = [
+      ["Status", "Verified Ready on Solana Mainnet"],
+      ["You Pay", `${quote.payTokenAmount} ${quote.payToken.symbol} (${formatFiat(quote.localAmount, quote.localCurrency)})`],
+      ["Recipient Receives", `$${quote.usdcReceiveAmount.toFixed(2)} USDC`],
+      ["Live Rate Source", "CoinGecko API + Jupiter ExactOut"],
+      ["Solana Network Fee", `${verifyResult.feeSol} SOL (< $0.01)`],
+      ["Confirmed Slot", `#${verifyResult.slot.toLocaleString()}`],
+      ["Checked At (UTC)", verifyResult.checkedAtUtc.slice(0, 19).replace("T", " ") + " UTC"],
+      ["Recipient Address", `${recipient.slice(0, 16)}…${recipient.slice(-10)}`],
+    ];
+
+    let y = 320;
+    for (const [k, v] of rows) {
+      ctx.strokeStyle = "#F1F5F9";
+      ctx.beginPath();
+      ctx.moveTo(92, y - 34);
+      ctx.lineTo(748, y - 34);
+      ctx.stroke();
+      ctx.fillStyle = "#64748B";
+      ctx.font = "20px sans-serif";
+      ctx.fillText(k, 92, y);
+      ctx.fillStyle = "#0F172A";
+      ctx.font = "bold 20px sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(v.length > 38 ? v.slice(0, 36) + "…" : v, 748, y, 420);
+      ctx.textAlign = "left";
+      y += 62;
+    }
+
+    ctx.fillStyle = "#64748B";
+    ctx.font = "16px sans-serif";
+    ctx.fillText("clearpay.213-182-213-210.sslip.io · Powered by CoinGecko API & Solana Pay", 92, 822);
+
+    const a = document.createElement("a");
+    a.href = canvas.toDataURL("image/png");
+    a.download = `clearpay-receipt-${Date.now()}.png`;
+    a.click();
+  }
+
   const parsedAmount = Math.max(0.01, Number(amountInput) || 0.01);
 
   return (
@@ -282,6 +383,20 @@ export function ClearPayApp({
           </div>
 
           <div className="flex items-center gap-2.5">
+            <div className="inline-flex items-center gap-0.5 rounded-full border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
+              <Globe className="ml-1.5 mr-0.5 h-3.5 w-3.5 text-slate-400" />
+              {(["en", "es", "tr", "pt"] as const).map((code) => (
+                <button
+                  key={code}
+                  onClick={() => setLang(code)}
+                  className={`rounded-full px-2 py-1 uppercase transition ${
+                    lang === code ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {code}
+                </button>
+              ))}
+            </div>
             <span className="hidden rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 sm:inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
               Live CoinGecko FX
@@ -295,21 +410,20 @@ export function ClearPayApp({
         {/* Clean Hero & Consumer Mode Switcher */}
         <section className="mb-7 text-center">
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-            Pay in your currency. Zero crypto jargon.
+            {tCopy.heroTitle}
           </h1>
           <p className="mx-auto mt-2 max-w-2xl text-sm text-slate-600 sm:text-base">
-            See every price in Euros, Dollars, Pounds, or Lira. Pay with any liquid Solana coin
-            while the recipient gets steady digital dollars — and check unfamiliar coins before you
-            ever click send.
+            {tCopy.heroSub}
           </p>
 
           {/* Segmented 3-Pill Switcher */}
           <div className="mt-5 inline-flex flex-wrap justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs">
             {(
               [
-                { id: "pay", label: "Pay Someone", icon: CreditCard },
-                { id: "request", label: "Request Payment & QR", icon: QrCode },
-                { id: "safety", label: "Check Coin Safety", icon: ShieldCheck },
+                { id: "pay", label: tCopy.tabPay, icon: CreditCard },
+                { id: "split", label: tCopy.tabSplit, icon: Users },
+                { id: "request", label: tCopy.tabRequest, icon: QrCode },
+                { id: "safety", label: tCopy.tabSafety, icon: ShieldCheck },
               ] as const
             ).map((item) => {
               const Icon = item.icon;
@@ -340,7 +454,7 @@ export function ClearPayApp({
               <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
                 <div>
                   <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
-                    Step 1 · Payment Amount
+                    {tCopy.step1}
                   </span>
                   <h2 className="text-xl font-bold text-slate-900">{shopLabel}</h2>
                   <p className="text-xs text-slate-500">{memo}</p>
@@ -383,7 +497,7 @@ export function ClearPayApp({
               <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-12">
                 <div className="sm:col-span-5">
                   <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-                    Your local currency
+                    {tCopy.localCurrencyLabel}
                   </label>
                   <select
                     value={currency}
@@ -402,7 +516,7 @@ export function ClearPayApp({
                 </div>
                 <div className="sm:col-span-7">
                   <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-                    Amount to pay
+                    {tCopy.amountToPayLabel}
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -428,7 +542,7 @@ export function ClearPayApp({
               <div className="mt-6">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
-                    Step 2 · Choose how you want to pay
+                    {tCopy.step2}
                   </span>
                   <button
                     onClick={() =>
@@ -507,14 +621,14 @@ export function ClearPayApp({
             <div className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
               <div>
                 <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
-                  Step 3 · Plain-English Summary
+                  {tCopy.step3}
                 </span>
 
                 {quote ? (
                   <div className="mt-3 space-y-4">
                     <div className="rounded-2xl bg-slate-900 p-4 text-white">
                       <div className="flex items-baseline justify-between">
-                        <span className="text-xs text-slate-300">You pay</span>
+                        <span className="text-xs text-slate-300">{tCopy.youPayLabel}</span>
                         <span className="tabular text-xs text-emerald-300">
                           {formatFiat(quote.localAmount, quote.localCurrency)}
                         </span>
@@ -528,7 +642,7 @@ export function ClearPayApp({
                         <span className="text-emerald-400">{quote.payToken.symbol}</span>
                       </div>
                       <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5 text-xs text-slate-300">
-                        <span>Recipient gets steady dollars</span>
+                        <span>{tCopy.recipientGetsLabel}</span>
                         <strong className="tabular text-white">
                           ${quote.usdcReceiveAmount.toFixed(2)} USDC
                         </strong>
@@ -620,6 +734,13 @@ export function ClearPayApp({
                             Fresh receipt token: <code>{verifyResult.blockhash}</code>
                           </div>
                         </div>
+                        <button
+                          onClick={downloadReceiptPng}
+                          className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          {tCopy.downloadReceipt}
+                        </button>
                       </div>
                     )}
                   </div>
@@ -639,6 +760,207 @@ export function ClearPayApp({
           </div>
         )}
 
+        {/* GROUP BILL SPLITTER TAB */}
+        {tab === "split" && (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5 space-y-4">
+              <div>
+                <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+                  Group Tab · Zero Mental Math
+                </span>
+                <h2 className="mt-1 text-xl font-bold text-slate-900">{tCopy.splitTitle}</h2>
+                <p className="mt-1 text-xs text-slate-500">{tCopy.splitSub}</p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Currency</label>
+                  <select
+                    value={currency}
+                    onChange={(e) => {
+                      setCurrency(e.target.value);
+                      void refreshQuote({ curr: e.target.value });
+                    }}
+                    className="h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-semibold"
+                  >
+                    {SUPPORTED_CURRENCIES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.flag} {c.code.toUpperCase()} ({c.symbol.trim()})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Total Bill</label>
+                  <input
+                    type="number"
+                    min="2"
+                    step="1"
+                    value={splitTotal}
+                    onChange={(e) => setSplitTotal(e.target.value)}
+                    className="tabular h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 text-base font-bold"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">Bill Description</label>
+                <input
+                  type="text"
+                  value={splitMemo}
+                  onChange={(e) => setSplitMemo(e.target.value)}
+                  className="h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-600">Tip</label>
+                <div className="grid grid-cols-4 gap-2">
+                  {[0, 10, 15, 20].map((pct) => (
+                    <button
+                      key={pct}
+                      onClick={() => setSplitTip(pct)}
+                      className={`h-10 rounded-xl text-xs font-bold transition ${
+                        splitTip === pct
+                          ? "bg-emerald-600 text-white"
+                          : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {pct === 0 ? "No Tip" : `+${pct}%`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-600">
+                    Friends ({splitNames.length})
+                  </label>
+                  <div className="flex gap-1.5">
+                    <button
+                      onClick={() =>
+                        setSplitNames((n) => (n.length > 2 ? n.slice(0, -1) : n))
+                      }
+                      className="rounded-lg border border-slate-200 px-2.5 py-0.5 text-xs font-bold hover:bg-slate-50"
+                    >
+                      −
+                    </button>
+                    <button
+                      onClick={() =>
+                        setSplitNames((n) =>
+                          n.length < 8 ? [...n, `Friend ${n.length + 1}`] : n
+                        )
+                      }
+                      className="rounded-lg border border-slate-200 px-2.5 py-0.5 text-xs font-bold hover:bg-slate-50"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {splitNames.map((nm, idx) => (
+                    <input
+                      key={idx}
+                      type="text"
+                      value={nm}
+                      onChange={(e) => {
+                        const copyArr = [...splitNames];
+                        copyArr[idx] = e.target.value;
+                        setSplitNames(copyArr);
+                      }}
+                      className="h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium"
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7 flex flex-col justify-between">
+              <div>
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 pb-4">
+                  <div>
+                    <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+                      {tCopy.eachFriendPays}
+                    </span>
+                    <div className="tabular mt-0.5 text-3xl font-extrabold text-slate-900">
+                      {formatFiat(splitResult.perPersonLocal, currency)}
+                    </div>
+                  </div>
+                  <div className="text-right text-xs text-slate-500 tabular">
+                    <div>
+                      Total w/ {splitTip}% tip:{" "}
+                      <strong className="text-slate-900">
+                        {formatFiat(splitResult.totalWithTipLocal, currency)}
+                      </strong>
+                    </div>
+                    <div>
+                      ≈ ${splitResult.perPersonUsdc.toFixed(2)} USDC or {splitResult.perPersonSol} SOL each
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 space-y-2.5">
+                  {splitResult.participants.map((person, idx) => {
+                    const personLink = `${originUrl}/pay?${new URLSearchParams({
+                      to: recipient,
+                      currency,
+                      amount: String(person.localShare),
+                      label: `${shopLabel} (Split)`,
+                      memo: `${splitMemo} — ${person.name}'s share`,
+                    }).toString()}`;
+                    return (
+                      <div
+                        key={idx}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3"
+                      >
+                        <div>
+                          <div className="text-sm font-bold text-slate-900">{person.name}</div>
+                          <div className="tabular text-xs text-slate-500">
+                            {formatFiat(person.localShare, currency)} · ${person.usdcShare.toFixed(2)} USDC ·{" "}
+                            {person.solShare} SOL
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => copy(`split-${idx}`, personLink)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                          >
+                            {copiedKey === `split-${idx}` ? (
+                              <Check className="h-3.5 w-3.5 text-emerald-400" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                            {copiedKey === `split-${idx}` ? "Copied" : "Copy Link"}
+                          </button>
+                          <button
+                            onClick={() => {
+                              setAmountInput(String(person.localShare));
+                              setMemo(`${splitMemo} — ${person.name}'s share`);
+                              setTab("request");
+                              void refreshQuote({
+                                amount: person.localShare,
+                                mm: `${splitMemo} — ${person.name}'s share`,
+                              });
+                            }}
+                            className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                          >
+                            <QrCode className="h-3.5 w-3.5 text-emerald-600" /> QR
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <p className="mt-4 text-xs text-slate-400">
+                Every friend can pay with USDC, SOL, JUP, or BONK — live rates by CoinGecko API.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* TAB 2: REQUEST PAYMENT & SCANNABLE SOLANA PAY QR + BLINK */}
         {tab === "request" && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -647,10 +969,10 @@ export function ClearPayApp({
                 Create a Payment Request
               </span>
               <h2 className="mt-1 text-xl font-bold text-slate-900">
-                Ask for money in your own currency
+                {tCopy.requestTitle}
               </h2>
               <p className="mt-1 text-xs text-slate-500">
-                Perfect for splitting dinner, freelancer invoices, or a local coffee shop counter.
+                {tCopy.requestSub}
               </p>
 
               <div className="mt-5 space-y-4">
@@ -693,6 +1015,7 @@ export function ClearPayApp({
                       step="0.5"
                       value={amountInput}
                       onChange={(e) => setAmountInput(e.target.value)}
+                      onBlur={() => refreshQuote()}
                       className="tabular h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 text-sm font-bold"
                     />
                   </div>
@@ -821,7 +1144,7 @@ export function ClearPayApp({
                     1-Tap Plain-English Protection
                   </span>
                   <h2 className="mt-1 text-2xl font-bold text-slate-900">
-                    Is this Solana coin safe to accept or buy?
+                    {tCopy.safetyTitle}
                   </h2>
                   <p className="mt-1 text-sm text-slate-500">
                     We translate raw CoinGecko on-chain contract permissions, holder concentration,
@@ -851,7 +1174,7 @@ export function ClearPayApp({
                   className="inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-slate-900 px-6 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-60"
                 >
                   <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                  {loadingSafety ? "Checking…" : "Check Safety"}
+                  {loadingSafety ? "Checking…" : "{tCopy.checkSafetyBtn}"}
                 </button>
               </div>
 

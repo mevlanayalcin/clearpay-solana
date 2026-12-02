@@ -56,3 +56,11 @@ pnpm dev
 ## License
 
 MIT
+
+## Group Bill Splitter, 4-Language UI, PWA & Clean PNG Receipts (v2 Upgrade)
+
+- **Group Bill Splitter (`Split a Bill`):** Splits any local-currency tab across 2–8 friends with optional tip % using live CoinGecko FX rates and generates individual 1-tap `/pay` links and Solana Pay QR codes per friend.
+- **4-Language Instant UI (`EN` / `ES` / `TR` / `PT`) & Installable Mobile PWA (`/manifest.json`, `/icon.svg`, `/icon.png`):** Full Solana Actions v2.2 Blink headers (`X-Action-Version: 2.2`, `X-Blockchain-Ids`) and 1-tap clean PNG digital receipt export after Mainnet verification.
+- **8/8 Vitest unit tests** passing (`0` secrets, `0` E2E errors).
+
+![Group Bill Splitter & Multilingual Consumer UI](docs/screenshots/05-group-bill-splitter.png)

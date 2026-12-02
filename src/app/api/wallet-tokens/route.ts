@@ -9,9 +9,11 @@ interface RawWalletResp {
     attributes?: {
       total_value_usd?: string;
       balances?: Array<{
+        address?: string;
         token_address?: string;
         symbol?: string | null;
         name?: string | null;
+        balance?: string | null;
         amount?: string | null;
         value_usd?: string | null;
       }>;
@@ -32,10 +34,10 @@ export async function GET(req: NextRequest) {
     const attrs = data.data?.attributes;
     const holdings = (attrs?.balances || [])
       .map((b) => ({
-        mint: b.token_address || "",
+        mint: b.address || b.token_address || "",
         symbol: (b.symbol || "TOKEN").toUpperCase(),
         name: b.name || b.symbol || "Solana Asset",
-        amount: Number(b.amount || 0),
+        amount: Number(b.balance ?? b.amount ?? 0),
         valueUsd: Number(b.value_usd || 0),
       }))
       .filter((h) => h.valueUsd >= 0.05)
