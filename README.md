@@ -1,0 +1,57 @@
+# ClearPay Solana
+
+Everyday local-currency Solana checkout, scannable Solana Pay QR & Blinks payment requests, and a 1-tap plain-English token safety check powered by the CoinGecko API.
+
+- **Live App:** https://clearpay.213-182-213-210.sslip.io
+- **Shareable Checkout Route:** `https://clearpay.213-182-213-210.sslip.io/pay?currency=eur&amount=45&label=Cafe+Sol+Lisboa&memo=Dinner+split`
+- **Solana Actions / Blinks Endpoint:** `https://clearpay.213-182-213-210.sslip.io/api/actions/pay` (`/actions.json`)
+- **Track:** Long Tail: a CoinGecko API Hackathon on Solana — *Consumer Apps*
+
+## Built for People New to Crypto
+
+Most wallets force newcomers to calculate exchange rates in their head, decode raw token decimals, and guess whether an unfamiliar token is safe. ClearPay replaces crypto terminology with clear local-currency receipts and traffic-light consumer checks:
+
+1. **Pay in Local Currency With Any Liquid Coin (`Pay Someone`)**
+   - Prices payments in 12 global currencies (`EUR`, `USD`, `GBP`, `TRY`, `CAD`, `AUD`, `CHF`, `JPY`, `MYR`, `PHP`, `INR`, `NGN`) via live CoinGecko `/simple/price` rates.
+   - Connects Phantom, Solflare, or Backpack via Solana Wallet Standard — or previews a real Solana consumer wallet via CoinGecko `/onchain/wallets/{address}/balances?networks=solana`.
+   - Quotes exact payment amounts via live Jupiter Swap v1 ExactOut + CoinGecko rates so the sender sees one plain sentence (what they pay in local money, how many steady USDC dollars the recipient receives, and exact Solana Mainnet fees under 1 cent via live RPC `getFeeForMessage`).
+
+2. **Request Money & Scannable QR (`Request Payment & QR`)**
+   - Generates a live standards-compliant Solana Pay QR code (`solana:<recipient>?amount=...&spl-token=...&label=...&message=...`), a direct shareable `/pay` checkout URL, and a live Solana Action/Blink (`/api/actions/pay`).
+
+3. **1-Tap Plain-English Token Safety Shield (`Check Coin Safety`)**
+   - Queries CoinGecko `/onchain/networks/solana/tokens/{mint}/info`, `/top_holders`, and `/pools` and translates raw permissions into five human questions:
+     - *Can the creator print unlimited new coins?*
+     - *Can someone freeze your coins in your wallet?*
+     - *Is ownership spread across many people?*
+     - *Can you easily cash this back into dollars?*
+     - *Does it have an established market track record?*
+   - Delivers an immediate **Safe for Everyday Use** / **Use Caution** / **High Risk — Avoid** verdict, including a live button to test freshly launched high-risk Solana pools.
+
+## Screenshots
+
+![Local Currency Consumer Checkout](docs/screenshots/01-local-currency-checkout.png)
+![Solana Mainnet Verified Receipt](docs/screenshots/02-mainnet-verified-receipt.png)
+![Scannable Solana Pay QR & Blink Request](docs/screenshots/03-solana-pay-qr-blink.png)
+![1-Tap Plain-English Coin Safety Shield](docs/screenshots/04-plain-english-safety-shield.png)
+
+## Local Setup
+
+```bash
+cp .env.example .env.local
+# Add your server-side COINGECKO_API_KEY in .env.local
+pnpm install
+pnpm verify:secrets
+pnpm typecheck
+pnpm test
+pnpm dev
+```
+
+## Security & Attribution
+
+- `COINGECKO_API_KEY` is kept strictly server-side inside Next.js Route Handlers; zero keys are exposed to the browser or committed to Git.
+- Live multi-currency pricing, wallet balances, token metadata, holder distribution, and pool liquidity data powered by the [CoinGecko API](https://www.coingecko.com/en/api).
+
+## License
+
+MIT

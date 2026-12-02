@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --ink: #0f172a;
+  --muted: #475569;
+  --emerald: #059669;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet-adapter-button-trigger {
+  background-color: #059669 !important;
+  color: #ffffff !important;
+  font-family: var(--font-jakarta), sans-serif !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  height: 40px !important;
+  padding: 0 18px !important;
+  border-radius: 9999px !important;
+}
+
+.wallet-adapter-button-trigger:hover {
+  background-color: #047857 !important;
+}
