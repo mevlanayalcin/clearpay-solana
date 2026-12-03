@@ -64,3 +64,18 @@ MIT
 - **8/8 Vitest unit tests** passing (`0` secrets, `0` E2E errors).
 
 ![Group Bill Splitter & Multilingual Consumer UI](docs/screenshots/05-group-bill-splitter.png)
+
+## How CoinGecko API is Used
+
+All CoinGecko API calls run strictly server-side (`COINGECKO_API_KEY` never leaves the server) to eliminate crypto math and jargon for everyday users:
+- `/simple/price` (12 fiat currencies: `EUR`, `USD`, `GBP`, `TRY`, `CAD`, `AUD`, `CHF`, `JPY`, `MYR`, `PHP`, `INR`, `NGN`) — Powers real-time local-currency checkout, Group Bill Splitting with tip %, and "Your Wallet in Plain Money" local-fiat balance badges.
+- `/onchain/wallets/{address}/balances?networks=solana` — Reads connected or sample Solana wallets and automatically highlights which held coins cover the current bill.
+- `/onchain/networks/solana/tokens/{mint}/info`, `/top_holders`, `/pools`, `/new_pools`, `/onchain/search/pools` — Translates contract authorities, holder concentration, market depth, and `gt_score` into the 1-tap 5-question plain-English Coin Safety Shield (including a 1-click live high-risk newly-launched coin tester).
+
+## How Solana is Used
+
+- **1-Tap Connected Wallet Payments & Mainnet RPC Verification (`@solana/web3.js`, Wallet Standard):** Connected Phantom/Solflare/Backpack users can send real Solana Mainnet `SystemProgram.transfer` + `Memo` payments with clickable Solscan receipts, or run a free live Mainnet `getLatestBlockhash` + `getFeeForMessage` verification (`<$0.01`) and download a clean PNG receipt.
+- **Jupiter Swap v1 ExactOut Quotes:** Calculates exact token amounts (`SOL`, `JitoSOL`, `JUP`, `BONK`, `WIF`) needed to settle exact steady `USDC` equal to the local fiat invoice.
+- **Solana Pay QR & Solana Actions / Blinks v2.2 (`/actions.json`, `/api/actions/pay`):** Generates scannable standards-compliant `solana:` QR codes, direct `/pay` checkout links, and Blink actions with `X-Action-Version: 2.2` and `X-Blockchain-Ids` headers.
+
+*Built from scratch during Long Tail: a CoinGecko API Hackathon on Solana (Dec 1–15, 2026). Data provided by [CoinGecko API](https://www.coingecko.com/en/api).*

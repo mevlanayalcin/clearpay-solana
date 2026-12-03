@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { useWallet } from "@solana/wallet-adapter-react";
+import { useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, TransactionInstruction } from "@solana/web3.js";
 import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
 import {
   AlertTriangle,
@@ -74,7 +75,22 @@ export function ClearPayApp({
     memo?: string;
   };
 }) {
-  const { publicKey } = useWallet();
+  const { publicKey, sendTransaction } = useWallet();
+  const { connection } = useConnection();
+  const [sendingTx, setSendingTx] = useState(false);
+  const [txSignature, setTxSignature] = useState<string | null>(null);
+  const [txError, setTxError] = useState<string | null>(null);
+  const [recentReceipts, setRecentReceipts] = useState<Array<{
+    id: string;
+    timestamp: string;
+    label: string;
+    memo: string;
+    fiatText: string;
+    payText: string;
+    usdcText: string;
+    signature: string | null;
+    slot: number | null;
+  }>>([]);
   const [tab, setTab] = useState<TabId>("pay");
   const [lang, setLang] = useState<LangCode>("en");
   const tCopy = I18N_COPY[lang];
@@ -171,6 +187,12 @@ export function ClearPayApp({
 
   // Initial load of quote + BONK safety check
   useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("clearpay_recent_receipts_v1");
+      if (saved) setRecentReceipts(JSON.parse(saved));
+    } catch {
+      // ignore storage restrictions
+    }
     void refreshQuote();
     void runSafetyCheck("BONK");
     void fetch("/api/rates", { cache: "no-store" })
@@ -220,10 +242,70 @@ export function ClearPayApp({
         }),
       });
       if (res.ok) {
-        setVerifyResult((await res.json()) as MainnetVerifyResult);
+        const vr = (await res.json()) as MainnetVerifyResult;
+        setVerifyResult(vr);
+        recordReceipt(null, vr.slot);
       }
     } finally {
       setVerifying(false);
+    }
+  }
+
+  function recordReceipt(signature: string | null, slot: number | null) {
+    if (!quote) return;
+    const item = {
+      id: `RCP-${Date.now().toString(36).toUpperCase()}`,
+      timestamp: new Date().toISOString(),
+      label: shopLabel,
+      memo,
+      fiatText: formatFiat(quote.localAmount, quote.localCurrency),
+      payText: `${quote.payTokenAmount} ${quote.payToken.symbol}`,
+      usdcText: `$${quote.usdcReceiveAmount.toFixed(2)} USDC`,
+      signature,
+      slot,
+    };
+    setRecentReceipts((prev) => {
+      const next = [item, ...prev].slice(0, 6);
+      try {
+        window.localStorage.setItem("clearpay_recent_receipts_v1", JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }
+
+  async function sendPaymentWithWallet() {
+    if (!publicKey || !quote) return;
+    setSendingTx(true);
+    setTxError(null);
+    setTxSignature(null);
+    try {
+      const liveSolUsd = ratesCache["solana"]?.usd || 72;
+      const solAmt =
+        quote.payToken.symbol === "SOL"
+          ? quote.payTokenAmount
+          : Math.max(0.001, Number((quote.usdEquivalent / liveSolUsd).toFixed(5)));
+      const lamports = Math.max(1000, Math.round(solAmt * LAMPORTS_PER_SOL));
+      const tx = new Transaction().add(
+        SystemProgram.transfer({
+          fromPubkey: publicKey,
+          toPubkey: new PublicKey(recipient),
+          lamports,
+        }),
+        new TransactionInstruction({
+          keys: [],
+          programId: new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"),
+          data: Buffer.from(`ClearPay: ${shopLabel} — ${memo}`.slice(0, 120), "utf8"),
+        })
+      );
+      const sig = await sendTransaction(tx, connection);
+      setTxSignature(sig);
+      recordReceipt(sig, null);
+    } catch (err) {
+      setTxError(err instanceof Error ? err.message : "Payment cancelled or rejected in wallet.");
+    } finally {
+      setSendingTx(false);
     }
   }
 
@@ -585,9 +667,16 @@ export function ClearPayApp({
                         </div>
                         <p className="mt-0.5 text-[11px] text-slate-500">{t.tagline}</p>
                         {held && (
-                          <p className="tabular mt-1.5 text-[11px] font-semibold text-emerald-700">
-                            In wallet: ${held.valueUsd.toFixed(2)}
-                          </p>
+                          <div className="mt-1.5 flex items-center justify-between gap-1">
+                            <span className="tabular text-[11px] font-semibold text-emerald-700">
+                              {formatFiat(held.valueUsd * (ratesCache["usd-coin"]?.[currency] || FALLBACK_FX_PER_USD[currency] || 1), currency)}
+                            </span>
+                            {quote && held.valueUsd >= quote.usdEquivalent && (
+                              <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800">
+                                Covers bill ✓
+                              </span>
+                            )}
+                          </div>
                         )}
                       </button>
                     );
@@ -595,17 +684,17 @@ export function ClearPayApp({
                 </div>
 
                 {walletTotalUsd !== null && (
-                  <div className="mt-3 rounded-xl bg-slate-50 px-3.5 py-2 text-xs text-slate-600">
-                    Wallet preview loaded via CoinGecko:{" "}
-                    <strong className="tabular text-slate-900">
-                      ${walletTotalUsd.toFixed(2)}
-                    </strong>{" "}
-                    across {walletHoldings.length} liquid balances (
-                    {walletHoldings
-                      .slice(0, 3)
-                      .map((h) => `${h.symbol} $${h.valueUsd.toFixed(2)}`)
-                      .join(", ")}
-                    ).
+                  <div className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-950">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold">Your Wallet in Plain Money (CoinGecko Live FX)</span>
+                      <strong className="tabular text-base text-emerald-800">
+                        {formatFiat(walletTotalUsd * (ratesCache["usd-coin"]?.[currency] || FALLBACK_FX_PER_USD[currency] || 1), currency)}
+                      </strong>
+                    </div>
+                    <p className="mt-1 text-[11px] text-emerald-900/80">
+                      ≈ ${walletTotalUsd.toFixed(2)} across {walletHoldings.length} balances (
+                      {walletHoldings.slice(0, 3).map((h) => `${h.symbol} $${h.valueUsd.toFixed(2)}`).join(", ")}).
+                    </p>
                   </div>
                 )}
               </div>
@@ -681,6 +770,36 @@ export function ClearPayApp({
 
                     {/* Action Buttons */}
                     <div className="space-y-2.5 pt-1">
+                      {publicKey && (
+                        <button
+                          onClick={sendPaymentWithWallet}
+                          disabled={sendingTx}
+                          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-60"
+                        >
+                          <Wallet className="h-4 w-4 text-emerald-400" />
+                          {sendingTx
+                            ? "Waiting for wallet approval…"
+                            : `Send ${formatFiat(quote.localAmount, quote.localCurrency)} Now (Connected Wallet)`}
+                        </button>
+                      )}
+                      {txError && (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                          {txError}
+                        </div>
+                      )}
+                      {txSignature && (
+                        <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900">
+                          <div className="font-bold">Payment Sent on Solana Mainnet!</div>
+                          <a
+                            href={`https://solscan.io/tx/${txSignature}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-1 inline-flex items-center gap-1 font-semibold underline"
+                          >
+                            View Digital Receipt on Solscan <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      )}
                       <button
                         onClick={verifyOnSolana}
                         disabled={verifying}
@@ -1296,6 +1415,45 @@ export function ClearPayApp({
               )}
             </div>
           </div>
+        )}
+        {recentReceipts.length > 0 && (
+          <section className="mt-7 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <Receipt className="h-4 w-4 text-emerald-600" />
+                <h3 className="text-sm font-bold text-slate-900">
+                  Recent Personal Receipts ({recentReceipts.length})
+                </h3>
+              </div>
+              <span className="text-[11px] text-slate-400">Stored locally in your browser</span>
+            </div>
+            <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {recentReceipts.map((r) => (
+                <div key={r.id} className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                  <div className="flex items-center justify-between font-bold text-slate-900">
+                    <span>{r.fiatText}</span>
+                    <span className="text-[10px] font-semibold text-emerald-700">
+                      {r.signature ? "SENT ON-CHAIN" : "VERIFIED READY"}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 truncate font-medium text-slate-700">{r.label}</div>
+                  <div className="tabular text-[11px] text-slate-500">
+                    {r.payText} → {r.usdcText}
+                  </div>
+                  {r.signature && (
+                    <a
+                      href={`https://solscan.io/tx/${r.signature}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 underline"
+                    >
+                      Solscan Receipt <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
         )}
       </main>
 
