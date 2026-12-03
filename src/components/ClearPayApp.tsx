@@ -189,7 +189,7 @@ export function ClearPayApp({
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem("clearpay_recent_receipts_v1");
-      if (saved) setRecentReceipts(JSON.parse(saved));
+      if (saved) { const parsed = JSON.parse(saved); if (Array.isArray(parsed)) setRecentReceipts(parsed); }
     } catch {
       // ignore storage restrictions
     }
@@ -251,7 +251,7 @@ export function ClearPayApp({
     }
   }
 
-  function recordReceipt(signature: string | null, slot: number | null) {
+  function recordReceipt(signature: string | null, slot: number | null, actualPayText?: string) {
     if (!quote) return;
     const item = {
       id: `RCP-${Date.now().toString(36).toUpperCase()}`,
@@ -259,7 +259,7 @@ export function ClearPayApp({
       label: shopLabel,
       memo,
       fiatText: formatFiat(quote.localAmount, quote.localCurrency),
-      payText: `${quote.payTokenAmount} ${quote.payToken.symbol}`,
+      payText: actualPayText ?? `${quote.payTokenAmount} ${quote.payToken.symbol}`,
       usdcText: `$${quote.usdcReceiveAmount.toFixed(2)} USDC`,
       signature,
       slot,
@@ -281,7 +281,14 @@ export function ClearPayApp({
     setTxError(null);
     setTxSignature(null);
     try {
-      const liveSolUsd = ratesCache["solana"]?.usd || 72;
+      let liveSolUsd = ratesCache["solana"]?.usd;
+      if (!liveSolUsd || liveSolUsd <= 0) {
+        const rr = await fetch("/api/rates", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null));
+        liveSolUsd = rr?.prices?.solana?.usd;
+      }
+      if (!liveSolUsd || liveSolUsd <= 0) {
+        throw new Error("Live SOL exchange rate is still loading. Please try again in a second.");
+      }
       const solAmt =
         quote.payToken.symbol === "SOL"
           ? quote.payTokenAmount
@@ -301,7 +308,7 @@ export function ClearPayApp({
       );
       const sig = await sendTransaction(tx, connection);
       setTxSignature(sig);
-      recordReceipt(sig, null);
+      recordReceipt(sig, null, `${solAmt} SOL (Mainnet direct)`);
     } catch (err) {
       setTxError(err instanceof Error ? err.message : "Payment cancelled or rejected in wallet.");
     } finally {
@@ -779,7 +786,7 @@ export function ClearPayApp({
                           <Wallet className="h-4 w-4 text-emerald-400" />
                           {sendingTx
                             ? "Waiting for wallet approval…"
-                            : `Send ${formatFiat(quote.localAmount, quote.localCurrency)} Now (Connected Wallet)`}
+                            : `Send ${quote.payToken.symbol === "SOL" ? quote.payTokenAmount : Number((quote.usdEquivalent / (ratesCache["solana"]?.usd || 68)).toFixed(4))} SOL (${formatFiat(quote.localAmount, quote.localCurrency)}) via Wallet`}
                         </button>
                       )}
                       {txError && (
@@ -808,7 +815,7 @@ export function ClearPayApp({
                         <Receipt className="h-4 w-4" />
                         {verifying
                           ? "Checking Solana network…"
-                          : `Verify ${formatFiat(quote.localAmount, quote.localCurrency)} Payment on Solana`}
+                          : `${tCopy.verifyBtnPrefix} ${formatFiat(quote.localAmount, quote.localCurrency)} on Solana`}
                       </button>
 
                       <div className="grid grid-cols-2 gap-2">
@@ -1266,8 +1273,7 @@ export function ClearPayApp({
                     {tCopy.safetyTitle}
                   </h2>
                   <p className="mt-1 text-sm text-slate-500">
-                    We translate raw CoinGecko on-chain contract permissions, holder concentration,
-                    and market liquidity into five clear human questions.
+                    {tCopy.safetySub}
                   </p>
                 </div>
               </div>
@@ -1293,7 +1299,7 @@ export function ClearPayApp({
                   className="inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-slate-900 px-6 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-60"
                 >
                   <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                  {loadingSafety ? "Checking…" : "{tCopy.checkSafetyBtn}"}
+                  {loadingSafety ? "Checking…" : tCopy.checkSafetyBtn}
                 </button>
               </div>
 
