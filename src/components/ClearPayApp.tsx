@@ -133,7 +133,7 @@ export function ClearPayApp({
   const [safetyError, setSafetyError] = useState<string | null>(null);
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [originUrl, setOriginUrl] = useState("https://clearpay.213-182-213-210.sslip.io");
+  const [originUrl, setOriginUrl] = useState("https://clearpay.94-237-97-125.sslip.io");
 
   useEffect(() => {
     if (typeof window !== "undefined") setOriginUrl(window.location.origin);
@@ -442,7 +442,7 @@ export function ClearPayApp({
 
     ctx.fillStyle = "#64748B";
     ctx.font = "16px sans-serif";
-    ctx.fillText("clearpay.213-182-213-210.sslip.io · Powered by CoinGecko API & Solana Pay", 92, 822);
+    ctx.fillText("clearpay.94-237-97-125.sslip.io · Powered by CoinGecko API & Solana Pay", 92, 822);
 
     const a = document.createElement("a");
     a.href = canvas.toDataURL("image/png");

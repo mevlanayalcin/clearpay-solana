@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(
     {
       type: "action",
-      icon: "https://clearpay.213-182-213-210.sslip.io/icon.png",
+      icon: "https://clearpay.94-237-97-125.sslip.io/icon.png",
       title: `Pay ${formatFiat(amount, curr.code)} to ${label}`,
       description: `${memo} · Live CoinGecko conversion: ${solAmount} SOL (~${formatFiat(amount, curr.code)}). Network fee under 1 cent.`,
       label: `Pay ${formatFiat(amount, curr.code)} (${solAmount} SOL)`,

@@ -2,10 +2,10 @@
 
 Everyday local-currency Solana checkout, scannable Solana Pay QR & Blinks payment requests, and a 1-tap plain-English token safety check powered by the CoinGecko API.
 
-- **Live App:** https://clearpay.213-182-213-210.sslip.io
+- **Live App:** https://clearpay.94-237-97-125.sslip.io
 - **Demo Video (1m 15s HD):** https://www.loom.com/share/ec4eaaf3685f4f8aa19ce11eb4b9b895
-- **Shareable Checkout Route:** `https://clearpay.213-182-213-210.sslip.io/pay?currency=eur&amount=45&label=Cafe+Sol+Lisboa&memo=Dinner+split`
-- **Solana Actions / Blinks Endpoint:** `https://clearpay.213-182-213-210.sslip.io/api/actions/pay` (`/actions.json`)
+- **Shareable Checkout Route:** `https://clearpay.94-237-97-125.sslip.io/pay?currency=eur&amount=45&label=Cafe+Sol+Lisboa&memo=Dinner+split`
+- **Solana Actions / Blinks Endpoint:** `https://clearpay.94-237-97-125.sslip.io/api/actions/pay` (`/actions.json`)
 - **Track:** Long Tail: a CoinGecko API Hackathon on Solana — *Consumer Apps*
 
 ## Built for People New to Crypto
