@@ -37,12 +37,14 @@ import { computeBillSplit, FALLBACK_FX_PER_USD, I18N_COPY, type LangCode } from 
 type TabId = "pay" | "split" | "request" | "safety";
 
 interface MainnetVerifyResult {
-  verified: boolean;
+  kind: string;
+  preflightOk: boolean;
+  settled: boolean;
   network: string;
   slot: number;
   blockhash: string;
-  feeLamports: number;
-  feeSol: number;
+  feeLamports: number | null;
+  feeSol: number | null;
   checkedAtUtc: string;
 }
 
@@ -230,8 +232,12 @@ export function ClearPayApp({
     if (!quote) return;
     setVerifying(true);
     try {
-      const liveSolUsd = ratesCache["solana"]?.usd || 72;
-      const solEst = quote.payToken.symbol === "SOL" ? quote.payTokenAmount : Math.max(0.01, quote.usdEquivalent / liveSolUsd);
+      const liveSolUsd = ratesCache["solana"]?.usd;
+      if (!liveSolUsd || liveSolUsd <= 0) {
+        return;
+      }
+      const solEst = quote.payToken.symbol === "SOL" ? quote.payTokenAmount : quote.usdEquivalent / liveSolUsd;
+      if (!Number.isFinite(solEst) || solEst <= 0) return;
       const res = await fetch("/api/verify-tx", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -244,7 +250,6 @@ export function ClearPayApp({
       if (res.ok) {
         const vr = (await res.json()) as MainnetVerifyResult;
         setVerifyResult(vr);
-        recordReceipt(null, vr.slot);
       }
     } finally {
       setVerifying(false);
@@ -260,7 +265,7 @@ export function ClearPayApp({
       memo,
       fiatText: formatFiat(quote.localAmount, quote.localCurrency),
       payText: actualPayText ?? `${quote.payTokenAmount} ${quote.payToken.symbol}`,
-      usdcText: `$${quote.usdcReceiveAmount.toFixed(2)} USDC`,
+      usdcText: actualPayText ? `Recipient received ${actualPayText}` : `~$${quote.usdcReceiveAmount.toFixed(2)} USD ref`,
       signature,
       slot,
     };
@@ -292,8 +297,11 @@ export function ClearPayApp({
       const solAmt =
         quote.payToken.symbol === "SOL"
           ? quote.payTokenAmount
-          : Math.max(0.001, Number((quote.usdEquivalent / liveSolUsd).toFixed(5)));
-      const lamports = Math.max(1000, Math.round(solAmt * LAMPORTS_PER_SOL));
+          : Number((quote.usdEquivalent / liveSolUsd).toFixed(5));
+      const lamports = Math.round(solAmt * LAMPORTS_PER_SOL);
+      if (!Number.isFinite(lamports) || lamports <= 0) {
+        throw new Error("Payment amount must be greater than 0 lamports.");
+      }
       const tx = new Transaction().add(
         SystemProgram.transfer({
           fromPubkey: publicKey,
@@ -384,6 +392,14 @@ export function ClearPayApp({
 
   function downloadReceiptPng() {
     if (!quote || !verifyResult) return;
+    const liveSolUsd = ratesCache["solana"]?.usd;
+    const actualSolAmt =
+      quote.payToken.symbol === "SOL"
+        ? quote.payTokenAmount
+        : liveSolUsd && liveSolUsd > 0
+          ? Number((quote.usdEquivalent / liveSolUsd).toFixed(5))
+          : null;
+    const solDisplay = actualSolAmt !== null ? `${actualSolAmt} SOL` : "Live SOL rate loading";
     const canvas = document.createElement("canvas");
     canvas.width = 840;
     canvas.height = 900;
@@ -401,7 +417,7 @@ export function ClearPayApp({
 
     ctx.fillStyle = "#059669";
     ctx.font = "bold 20px sans-serif";
-    ctx.fillText("CLEARPAY SOLANA · DIGITAL RECEIPT", 92, 118);
+    ctx.fillText("CLEARPAY SOLANA · FEE PREFLIGHT SUMMARY", 92, 118);
 
     ctx.fillStyle = "#0F172A";
     ctx.font = "bold 56px sans-serif";
@@ -412,12 +428,12 @@ export function ClearPayApp({
     ctx.fillText(`${shopLabel} — ${memo}`.slice(0, 56), 92, 240, 656);
 
     const rows: Array<[string, string]> = [
-      ["Status", "Verified Ready on Solana Mainnet"],
-      ["You Pay", `${quote.payTokenAmount} ${quote.payToken.symbol} (${formatFiat(quote.localAmount, quote.localCurrency)})`],
-      ["Recipient Receives", `$${quote.usdcReceiveAmount.toFixed(2)} USDC`],
-      ["Live Rate Source", "CoinGecko API + Jupiter ExactOut"],
-      ["Solana Network Fee", `${verifyResult.feeSol} SOL (< $0.01)`],
-      ["Confirmed Slot", `#${verifyResult.slot.toLocaleString()}`],
+      ["Status", "Mainnet Fee Preflight (Not Yet Paid)"],
+      ["You Send (Direct SOL)", `${solDisplay} (~${formatFiat(quote.localAmount, quote.localCurrency)})`],
+      ["Recipient Receives", `${solDisplay} (~$${quote.usdcReceiveAmount.toFixed(2)} USD ref)`],
+      ["Reference Coin Quote", quote.payToken.symbol === "SOL" ? "Direct SOL (CoinGecko FX)" : `${quote.payTokenAmount} ${quote.payToken.symbol} (Indicative Jupiter Quote)`],
+      ["Solana Network Fee", verifyResult.feeSol !== null ? `${verifyResult.feeSol} SOL (Est.)` : "Unavailable"],
+      ["Live Mainnet Slot", `#${verifyResult.slot.toLocaleString()}`],
       ["Checked At (UTC)", verifyResult.checkedAtUtc.slice(0, 19).replace("T", " ") + " UTC"],
       ["Recipient Address", `${recipient.slice(0, 16)}…${recipient.slice(-10)}`],
     ];
@@ -451,6 +467,15 @@ export function ClearPayApp({
   }
 
   const parsedAmount = Math.max(0.01, Number(amountInput) || 0.01);
+  const liveSolUsd = ratesCache["solana"]?.usd;
+  const directSolAmt =
+    quote === null
+      ? null
+      : quote.payToken.symbol === "SOL"
+        ? quote.payTokenAmount
+        : liveSolUsd && liveSolUsd > 0
+          ? Number((quote.usdEquivalent / liveSolUsd).toFixed(5))
+          : null;
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
@@ -724,7 +749,11 @@ export function ClearPayApp({
                   <div className="mt-3 space-y-4">
                     <div className="rounded-2xl bg-slate-900 p-4 text-white">
                       <div className="flex items-baseline justify-between">
-                        <span className="text-xs text-slate-300">{tCopy.youPayLabel}</span>
+                        <span className="text-xs text-slate-300">
+                          {quote.payToken.symbol === "SOL"
+                            ? tCopy.youPayLabel
+                            : `Indicative ${quote.payToken.symbol} Reference Quote`}
+                        </span>
                         <span className="tabular text-xs text-emerald-300">
                           {formatFiat(quote.localAmount, quote.localCurrency)}
                         </span>
@@ -738,9 +767,11 @@ export function ClearPayApp({
                         <span className="text-emerald-400">{quote.payToken.symbol}</span>
                       </div>
                       <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5 text-xs text-slate-300">
-                        <span>{tCopy.recipientGetsLabel}</span>
+                        <span>{tCopy.recipientGetsLabel} (Direct SOL)</span>
                         <strong className="tabular text-white">
-                          ${quote.usdcReceiveAmount.toFixed(2)} USDC
+                          {directSolAmt !== null
+                            ? `${directSolAmt} SOL (~$${quote.usdcReceiveAmount.toFixed(2)} ref)`
+                            : `~$${quote.usdcReceiveAmount.toFixed(2)} USD ref`}
                         </strong>
                       </div>
                     </div>
@@ -758,19 +789,21 @@ export function ClearPayApp({
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-slate-500">Conversion path</span>
+                        <span className="text-slate-500">Settlement path</span>
                         <span className="font-semibold text-slate-900">
-                          {quote.payToken.symbol === "USDC"
-                            ? "Direct digital dollar transfer"
+                          {quote.payToken.symbol === "SOL"
+                            ? "Direct SOL transfer (CoinGecko live FX)"
                             : quote.jupiterRouteUsed
-                              ? `Auto-converted via Jupiter (${quote.priceImpactPct}% price impact)`
-                              : "Live CoinGecko spot rate"}
+                              ? `Reference Jupiter quote (${quote.priceImpactPct}% impact); Wallet/Blink sends SOL`
+                              : "Live CoinGecko spot ref; Wallet/Blink sends SOL"}
                         </span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-slate-500">Network fee</span>
                         <span className="tabular font-semibold text-emerald-700">
-                          &lt; $0.01 (~1 second arrival)
+                          {verifyResult?.feeSol !== null && verifyResult?.feeSol !== undefined
+                            ? `${verifyResult.feeSol} SOL (Mainnet RPC est.)`
+                            : "Checked live via Mainnet RPC"}
                         </span>
                       </div>
                     </div>
@@ -780,13 +813,15 @@ export function ClearPayApp({
                       {publicKey && (
                         <button
                           onClick={sendPaymentWithWallet}
-                          disabled={sendingTx}
+                          disabled={sendingTx || directSolAmt === null}
                           className="flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-60"
                         >
                           <Wallet className="h-4 w-4 text-emerald-400" />
                           {sendingTx
                             ? "Waiting for wallet approval…"
-                            : `Send ${quote.payToken.symbol === "SOL" ? quote.payTokenAmount : Number((quote.usdEquivalent / (ratesCache["solana"]?.usd || 68)).toFixed(4))} SOL (${formatFiat(quote.localAmount, quote.localCurrency)}) via Wallet`}
+                            : directSolAmt !== null
+                              ? `Send ${directSolAmt} SOL (~${formatFiat(quote.localAmount, quote.localCurrency)}) via Wallet`
+                              : "Loading live SOL rate…"}
                         </button>
                       )}
                       {txError && (
@@ -838,26 +873,27 @@ export function ClearPayApp({
                       </div>
                     </div>
 
-                    {/* Verified Mainnet Receipt Card */}
+                    {/* Mainnet Fee & Blockhash Preflight Card (Pre-Sign Estimate) */}
                     {verifyResult && (
                       <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs">
                         <div className="flex items-center gap-2 font-bold text-emerald-900">
                           <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                          Verified Ready on Solana Mainnet
+                          Mainnet Fee Preflight Ready (Not Yet Paid)
                         </div>
                         <div className="tabular mt-2 space-y-1 text-emerald-900/80">
                           <div>
-                            Exact Solana network fee:{" "}
+                            Estimated Solana network fee:{" "}
                             <strong>
-                              {verifyResult.feeSol} SOL ({verifyResult.feeLamports} lamports — less
-                              than 1 cent)
+                              {verifyResult.feeSol !== null
+                                ? `${verifyResult.feeSol} SOL (${verifyResult.feeLamports} lamports)`
+                                : "Fee estimate unavailable"}
                             </strong>
                           </div>
                           <div>
-                            Confirmed network block: <strong>#{verifyResult.slot.toLocaleString()}</strong>
+                            Live mainnet slot: <strong>#{verifyResult.slot.toLocaleString()}</strong>
                           </div>
                           <div className="truncate">
-                            Fresh receipt token: <code>{verifyResult.blockhash}</code>
+                            Fresh blockhash: <code>{verifyResult.blockhash}</code>
                           </div>
                         </div>
                         <button

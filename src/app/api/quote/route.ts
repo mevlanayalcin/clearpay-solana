@@ -16,7 +16,7 @@ const QuoteSchema = z.object({
   localAmount: z.coerce.number().positive().max(1_000_000),
   localCurrency: z.string().min(2).max(5).default("eur"),
   payToken: z.string().min(1).max(60).default("SOL"),
-  recipient: z.string().min(32).max(50).default("2AQdpHJ2JpcEgPiATUXjQxA8QmafFegfQwSLWSprPicm"),
+  recipient: z.string().min(32).max(50),
   label: z.string().max(60).optional().default("ClearPay Solana"),
   memo: z.string().max(100).optional().default("Everyday Solana payment"),
 });

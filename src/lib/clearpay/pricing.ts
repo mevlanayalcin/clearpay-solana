@@ -101,9 +101,11 @@ export function computePaymentQuote(params: {
       : payTokenAmount.toLocaleString("en-US", { maximumFractionDigits: 4 });
 
   const plainEnglishSummary =
-    payToken.symbol === "USDC"
-      ? `You send ${formattedPay} USDC (${curr.symbol}${safeLocalAmount.toFixed(curr.decimals)}). No currency conversion needed.`
-      : `You pay ${formattedPay} ${payToken.symbol} (${curr.symbol}${safeLocalAmount.toFixed(curr.decimals)}), automatically converted so the recipient receives $${usdcReceiveAmount.toFixed(2)} USDC.`;
+    payToken.symbol === "SOL"
+      ? `You send ${formattedPay} SOL (${curr.symbol}${safeLocalAmount.toFixed(curr.decimals)}); recipient receives ${formattedPay} SOL (live CoinGecko spot rate; ~$${usdcReceiveAmount.toFixed(2)} USD ref).`
+      : payToken.symbol === "USDC"
+        ? `Reference quote: ${formattedPay} USDC (${curr.symbol}${safeLocalAmount.toFixed(curr.decimals)}). Direct Wallet Pay & Blink settle in equivalent SOL.`
+        : `Reference swap quote: ~${formattedPay} ${payToken.symbol} (${curr.symbol}${safeLocalAmount.toFixed(curr.decimals)}, ~$${usdcReceiveAmount.toFixed(2)} USD ref via Jupiter ExactOut). Direct Wallet Pay & Blink settle in equivalent SOL.`;
 
   return {
     localCurrency: curr.code,

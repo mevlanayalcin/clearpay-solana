@@ -107,7 +107,7 @@ export const I18N_COPY: Record<
   en: {
     heroTitle: "Pay in your currency. Zero crypto jargon.",
     heroSub:
-      "See every price in Euros, Dollars, Pounds, or Lira. Pay or split bills with any liquid Solana coin while the recipient gets steady digital dollars.",
+      "See every price in Euros, Dollars, Pounds, or Lira. Compare live CoinGecko rates across Solana coins and pay directly in SOL with zero mental math.",
     tabPay: "Pay Someone",
     tabSplit: "Split a Bill",
     tabRequest: "Request & QR",
@@ -119,8 +119,8 @@ export const I18N_COPY: Record<
     amountToPayLabel: "Amount to pay",
     calculateBtn: "Calculate",
     youPayLabel: "You pay",
-    recipientGetsLabel: "Recipient gets steady dollars",
-    verifyBtnPrefix: "Verify",
+    recipientGetsLabel: "Recipient receives",
+    verifyBtnPrefix: "Preflight",
     splitTitle: "Split a group bill in seconds",
     splitSub:
       "Enter the total in local currency, add an optional tip, and send each friend their own 1-tap payment link or QR code.",
@@ -136,7 +136,7 @@ export const I18N_COPY: Record<
   es: {
     heroTitle: "Paga en tu moneda local. Sin jerga cripto.",
     heroSub:
-      "Ve cada precio en Euros, Dólares o Pesos. Paga o divide cuentas con cualquier moneda líquida de Solana mientras el comercio recibe dólares digitales estables.",
+      "Ve cada precio en Euros, Dólares o Pesos. Compara cotizaciones CoinGecko al instante y paga directamente en SOL sin cálculos mentales.",
     tabPay: "Pagar",
     tabSplit: "Dividir Cuenta",
     tabRequest: "Cobrar y QR",
@@ -148,8 +148,8 @@ export const I18N_COPY: Record<
     amountToPayLabel: "Monto a pagar",
     calculateBtn: "Calcular",
     youPayLabel: "Pagas",
-    recipientGetsLabel: "El destinatario recibe dólares estables",
-    verifyBtnPrefix: "Verificar",
+    recipientGetsLabel: "El destinatario recibe",
+    verifyBtnPrefix: "Estimar tarifa",
     splitTitle: "Divide una cuenta en segundos",
     splitSub:
       "Escribe el total en tu moneda, elige propina y envía a cada amigo su enlace de pago o código QR.",
@@ -165,7 +165,7 @@ export const I18N_COPY: Record<
   tr: {
     heroTitle: "Kendi para biriminle öde. Sıfır kripto jargonu.",
     heroSub:
-      "Her tutarı Euro, Dolar, Sterlin veya TL olarak gör. Cüzdanındaki herhangi bir Solana varlığıyla öde veya hesap bölüş; karşı taraf sabit dijital dolar alsın.",
+      "Her tutarı Euro, Dolar, Sterlin veya TL olarak gör. Canlı CoinGecko kurlarıyla hesapla, bölüş ve doğrudan SOL ile sıfır kafa karışıklığıyla öde.",
     tabPay: "Ödeme Yap",
     tabSplit: "Hesap Bölüş",
     tabRequest: "Ödeme İste & QR",
@@ -177,8 +177,8 @@ export const I18N_COPY: Record<
     amountToPayLabel: "Ödenecek tutar",
     calculateBtn: "Hesapla",
     youPayLabel: "Ödediğin",
-    recipientGetsLabel: "Alıcı sabit dolar alır",
-    verifyBtnPrefix: "Doğrula",
+    recipientGetsLabel: "Alıcı alır",
+    verifyBtnPrefix: "Ücret ön kontrolü",
     splitTitle: "Arkadaşlarla hesabı saniyeler içinde bölüş",
     splitSub:
       "Toplam hesabı yerel para biriminle gir, istersen bahşiş ekle; her arkadaşa tek tıkla kişisel ödeme linki ve QR oluştur.",
@@ -194,7 +194,7 @@ export const I18N_COPY: Record<
   pt: {
     heroTitle: "Pague na sua moeda local. Zero jargão cripto.",
     heroSub:
-      "Veja tudo em Euros, Dólares ou Reais. Pague ou divida contas com qualquer moeda líquida da Solana enquanto quem recebe ganha dólares digitais estáveis.",
+      "Veja tudo em Euros, Dólares ou Reais. Compare taxas ao vivo da CoinGecko e pague diretamente em SOL sem cálculos mentais.",
     tabPay: "Pagar",
     tabSplit: "Dividir Conta",
     tabRequest: "Cobrar & QR",
@@ -206,8 +206,8 @@ export const I18N_COPY: Record<
     amountToPayLabel: "Valor a pagar",
     calculateBtn: "Calcular",
     youPayLabel: "Você paga",
-    recipientGetsLabel: "Destinatário recebe dólares estáveis",
-    verifyBtnPrefix: "Verificar",
+    recipientGetsLabel: "Destinatário recebe",
+    verifyBtnPrefix: "Estimar taxa",
     splitTitle: "Divida uma conta em segundos",
     splitSub:
       "Digite o total na sua moeda local, inclua gorjeta opcional e envie a cada amigo seu link ou QR code de pagamento.",
